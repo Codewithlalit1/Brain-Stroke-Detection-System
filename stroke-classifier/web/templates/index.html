@@ -1,0 +1,937 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Stroke Signature Detection | Research Demo</title>
+  <script src="https://cdn.plot.ly/plotly-2.27.0.min.js" charset="utf-8"></script>
+  <style>
+    /* ── Reset & base ─────────────────────────────────────────────── */
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    :root {
+      --primary:        #1e40af;
+      --primary-dark:   #1e3a8a;
+      --stroke-clr:     #dc2626;
+      --stroke-bg:      #fef2f2;
+      --stroke-border:  #fca5a5;
+      --control-clr:    #16a34a;
+      --control-bg:     #f0fdf4;
+      --control-border: #86efac;
+      --blue:           #3b82f6;
+      --amber:          #f59e0b;
+      --bg:             #f1f5f9;
+      --card:           #ffffff;
+      --text:           #0f172a;
+      --text-muted:     #64748b;
+      --border:         #e2e8f0;
+      --shadow:         0 1px 3px rgba(0,0,0,.08), 0 1px 2px rgba(0,0,0,.05);
+      --shadow-md:      0 4px 6px -1px rgba(0,0,0,.08), 0 2px 4px -1px rgba(0,0,0,.05);
+      --radius:         14px;
+      --radius-sm:      8px;
+    }
+    html { scroll-behavior: smooth; }
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto,
+                   "Helvetica Neue", Arial, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.6;
+      font-size: 15px;
+    }
+
+    /* ── Layout helpers ───────────────────────────────────────────── */
+    .container { max-width: 1100px; margin: 0 auto; padding: 0 1.25rem; }
+    .hidden { display: none !important; }
+    .card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      box-shadow: var(--shadow);
+      padding: 1.5rem;
+    }
+    .grid-2 {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(420px, 1fr));
+      gap: 1rem;
+    }
+
+    /* ── Header ───────────────────────────────────────────────────── */
+    header {
+      background: linear-gradient(135deg, var(--primary-dark) 0%, #2563eb 100%);
+      color: #fff;
+      padding: 2.5rem 0 2rem;
+    }
+    header .container { display: flex; align-items: center; gap: 1rem; }
+    .header-icon {
+      width: 52px; height: 52px; flex-shrink: 0;
+      background: rgba(255,255,255,.15);
+      border-radius: 12px;
+      display: flex; align-items: center; justify-content: center;
+      font-size: 1.6rem;
+    }
+    header h1 { font-size: 1.55rem; font-weight: 700; letter-spacing: -.3px; }
+    header p  { font-size: .875rem; opacity: .8; margin-top: .2rem; }
+
+    /* ── Intro ────────────────────────────────────────────────────── */
+    .intro {
+      background: var(--card);
+      border-bottom: 1px solid var(--border);
+      padding: 1.25rem 0;
+    }
+    .intro p { color: var(--text-muted); max-width: 820px; font-size: .9rem; }
+    .intro strong { color: var(--text); }
+    .disclaimer {
+      margin-top: .75rem;
+      padding: .6rem .9rem;
+      background: #fff7ed;
+      border-left: 3px solid #f97316;
+      border-radius: 4px;
+      font-size: .82rem;
+      color: #92400e;
+      max-width: 820px;
+    }
+
+    /* ── Main layout ──────────────────────────────────────────────── */
+    main { padding: 1.75rem 0 3rem; }
+    section + section { margin-top: 1.25rem; }
+    .section-title {
+      font-size: 1rem; font-weight: 600;
+      color: var(--text); margin-bottom: 1rem;
+      display: flex; align-items: center; gap: .5rem;
+    }
+    .section-title::after {
+      content: ''; flex: 1;
+      height: 1px; background: var(--border);
+    }
+
+    /* ── Tabs ─────────────────────────────────────────────────────── */
+    .tab-bar {
+      display: flex; gap: .25rem;
+      border-bottom: 2px solid var(--border);
+      margin-bottom: 1.25rem;
+    }
+    .tab-btn {
+      padding: .6rem 1.2rem;
+      border: none; background: transparent;
+      color: var(--text-muted);
+      font-size: .9rem; font-weight: 500;
+      cursor: pointer; border-radius: var(--radius-sm) var(--radius-sm) 0 0;
+      transition: color .15s, background .15s;
+      border-bottom: 2px solid transparent;
+      margin-bottom: -2px;
+    }
+    .tab-btn:hover { color: var(--primary); background: #eff6ff; }
+    .tab-btn.active { color: var(--primary); border-bottom-color: var(--primary); font-weight: 600; }
+
+    /* ── Form controls ────────────────────────────────────────────── */
+    label { font-size: .875rem; font-weight: 500; color: var(--text-muted); display: block; margin-bottom: .35rem; }
+    select, input[type="file"] {
+      width: 100%; padding: .55rem .75rem;
+      border: 1.5px solid var(--border); border-radius: var(--radius-sm);
+      font-size: .9rem; color: var(--text);
+      background: var(--card);
+      transition: border-color .15s;
+      outline: none;
+    }
+    select:focus, input[type="file"]:focus { border-color: var(--blue); }
+    .field { margin-bottom: 1rem; }
+    .field-row { display: flex; gap: 1rem; flex-wrap: wrap; }
+    .field-row .field { flex: 1; min-width: 200px; }
+
+    .btn {
+      display: inline-flex; align-items: center; gap: .45rem;
+      padding: .6rem 1.4rem;
+      border: none; border-radius: var(--radius-sm);
+      font-size: .9rem; font-weight: 600; cursor: pointer;
+      transition: filter .15s, transform .1s;
+    }
+    .btn:hover { filter: brightness(1.08); }
+    .btn:active { transform: scale(.98); }
+    .btn-primary { background: var(--primary); color: #fff; }
+    .btn-full { width: 100%; justify-content: center; margin-top: .25rem; }
+
+    .hint { font-size: .78rem; color: var(--text-muted); margin-top: .3rem; }
+
+    /* ── Loading overlay ──────────────────────────────────────────── */
+    #loading {
+      position: fixed; inset: 0; z-index: 999;
+      background: rgba(241,245,249,.85);
+      display: flex; flex-direction: column;
+      align-items: center; justify-content: center;
+      gap: 1rem;
+    }
+    .spinner {
+      width: 44px; height: 44px;
+      border: 4px solid var(--border);
+      border-top-color: var(--primary);
+      border-radius: 50%;
+      animation: spin .75s linear infinite;
+    }
+    @keyframes spin { to { transform: rotate(360deg); } }
+    #loading p { font-size: .9rem; color: var(--text-muted); font-weight: 500; }
+
+    /* ── Prediction badge ─────────────────────────────────────────── */
+    .prediction-badge {
+      border-radius: var(--radius);
+      padding: 1.75rem 2rem;
+      animation: fadeSlideIn .35s ease;
+      border: 1.5px solid;
+    }
+    @keyframes fadeSlideIn {
+      from { opacity: 0; transform: translateY(-12px); }
+      to   { opacity: 1; transform: translateY(0); }
+    }
+    .badge-stroke  { background: var(--stroke-bg);  border-color: var(--stroke-border);  }
+    .badge-control { background: var(--control-bg); border-color: var(--control-border); }
+
+    .badge-top { display: flex; align-items: center; gap: 1.25rem; flex-wrap: wrap; }
+    .badge-icon {
+      font-size: 2.8rem; line-height: 1;
+      width: 64px; height: 64px; border-radius: 50%;
+      display: flex; align-items: center; justify-content: center;
+      flex-shrink: 0;
+    }
+    .badge-stroke  .badge-icon { background: #fee2e2; }
+    .badge-control .badge-icon { background: #dcfce7; }
+
+    .badge-label {
+      font-size: 1.35rem; font-weight: 800; letter-spacing: -.3px;
+    }
+    .badge-stroke  .badge-label { color: var(--stroke-clr); }
+    .badge-control .badge-label { color: var(--control-clr); }
+
+    .badge-prob {
+      font-size: 2rem; font-weight: 700; line-height: 1;
+    }
+    .badge-stroke  .badge-prob { color: var(--stroke-clr); }
+    .badge-control .badge-prob { color: var(--control-clr); }
+
+    .badge-meta {
+      display: flex; flex-wrap: wrap; gap: .5rem 1.5rem;
+      margin-top: 1rem; padding-top: 1rem;
+      border-top: 1px solid var(--border);
+    }
+    .badge-meta span { font-size: .85rem; color: var(--text-muted); }
+    .badge-meta strong { color: var(--text); }
+
+    .correct-chip {
+      display: inline-block;
+      padding: .2rem .7rem; border-radius: 99px;
+      font-size: .8rem; font-weight: 700; margin-top: .8rem;
+    }
+    .chip-correct   { background: #dcfce7; color: #15803d; }
+    .chip-incorrect { background: #fee2e2; color: #b91c1c; }
+
+    /* ── Confidence bar ───────────────────────────────────────────── */
+    .conf-bar-wrap { margin-top: .75rem; }
+    .conf-bar-label { font-size: .8rem; color: var(--text-muted); margin-bottom: .25rem; display: flex; justify-content: space-between; }
+    .conf-bar-track { height: 6px; background: var(--border); border-radius: 99px; overflow: hidden; }
+    .conf-bar-fill  { height: 100%; border-radius: 99px; transition: width .6s ease; }
+    .badge-stroke  .conf-bar-fill { background: var(--stroke-clr); }
+    .badge-control .conf-bar-fill { background: var(--control-clr); }
+
+    /* ── Plotly chart wrapper ─────────────────────────────────────── */
+    .chart-card { overflow: hidden; }
+    .chart-card .plotly-chart { min-height: 220px; }
+
+    /* ── Error box ────────────────────────────────────────────────── */
+    .error-box {
+      background: #fff1f2; border: 1.5px solid #fca5a5;
+      border-radius: var(--radius); padding: 1.25rem 1.5rem;
+      color: #991b1b; font-size: .9rem;
+      animation: fadeSlideIn .3s ease;
+    }
+    .error-box strong { display: block; margin-bottom: .3rem; }
+
+    /* ── Footer ───────────────────────────────────────────────────── */
+    footer {
+      background: #0f172a; color: #94a3b8;
+      padding: 2rem 0;
+      font-size: .82rem;
+      line-height: 1.8;
+    }
+    footer h3 { color: #e2e8f0; font-size: .9rem; margin-bottom: .5rem; }
+    footer a  { color: #93c5fd; text-decoration: none; }
+    footer a:hover { text-decoration: underline; }
+    .footer-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 1.5rem; }
+
+    /* ── Responsive tweaks ────────────────────────────────────────── */
+    @media (max-width: 600px) {
+      header h1 { font-size: 1.2rem; }
+      .badge-prob { font-size: 1.5rem; }
+      .badge-label { font-size: 1.1rem; }
+      .grid-2 { grid-template-columns: 1fr; }
+    }
+  </style>
+</head>
+<body>
+
+<!-- ── Loading overlay ──────────────────────────────────────────── -->
+<div id="loading" class="hidden">
+  <div class="spinner"></div>
+  <p id="loading-msg">Running analysis...</p>
+</div>
+
+<!-- ── Header ───────────────────────────────────────────────────── -->
+<header>
+  <div class="container">
+    <div class="header-icon">&#128200;</div>
+    <div>
+      <h1>Stroke Signature Detection from Physiological Signals</h1>
+      <p>PhysioNet CVES Dataset &nbsp;&bull;&nbsp; XGBoost / Random Forest &nbsp;&bull;&nbsp; Research Demo</p>
+    </div>
+  </div>
+</header>
+
+<!-- ── Intro / disclaimer ────────────────────────────────────────── -->
+<div class="intro">
+  <div class="container">
+    <p>
+      This tool uses <strong>heart-rate variability (HRV)</strong>, <strong>blood-pressure variability</strong>,
+      and <strong>baroreflex sensitivity</strong> extracted from supine physiological recordings to
+      distinguish stroke survivors from healthy controls. A 5-minute window is extracted, 17 features
+      are computed, and a trained classifier outputs a stroke-signature probability.
+    </p>
+    <div class="disclaimer">
+      <strong>Research use only &mdash; not a real-time clinical predictor.</strong>
+      This model was trained on a retrospective, single-centre dataset (n&nbsp;=&nbsp;68 subjects).
+      Results are not validated for clinical decision-making and must not be used to
+      diagnose, treat, or monitor any patient. Seek a qualified medical professional for all health concerns.
+    </div>
+  </div>
+</div>
+
+<!-- ── Main ─────────────────────────────────────────────────────── -->
+<main>
+<div class="container">
+
+  <!-- Input panel -->
+  <div class="card" id="input-panel">
+    <div class="tab-bar">
+      <button class="tab-btn active" data-tab="sample" onclick="switchTab('sample')">
+        &#128203; Try a sample patient
+      </button>
+      <button class="tab-btn" data-tab="upload" onclick="switchTab('upload')">
+        &#128190; Upload your own record
+      </button>
+    </div>
+
+    <!-- Tab A: Sample patient -->
+    <div id="panel-sample" class="tab-panel">
+      <div class="field-row">
+        <div class="field" style="flex:2">
+          <label for="patient-select">Select patient</label>
+          <select id="patient-select">
+            <option value="">Loading patients...</option>
+          </select>
+        </div>
+        <div class="field">
+          <label for="sample-model">Classifier</label>
+          <select id="sample-model"></select>
+        </div>
+      </div>
+      <button class="btn btn-primary btn-full" onclick="analyzeSample()">
+        &#9654;&#65039; Analyze patient
+      </button>
+    </div>
+
+    <!-- Tab B: File upload -->
+    <div id="panel-upload" class="tab-panel hidden">
+      <p style="font-size:.85rem;color:var(--text-muted);margin-bottom:1rem;">
+        Upload a WFDB record pair. Both files must share the same base name
+        (e.g. <code>s0064-head-up-tilt.hea</code> + <code>s0064-head-up-tilt.dat</code>).
+      </p>
+      <div class="field-row">
+        <div class="field">
+          <label for="hea-file">.hea header file</label>
+          <input type="file" id="hea-file" accept=".hea">
+        </div>
+        <div class="field">
+          <label for="dat-file">.dat signal file</label>
+          <input type="file" id="dat-file" accept=".dat">
+        </div>
+      </div>
+      <div class="field" style="max-width:260px">
+        <label for="upload-model">Classifier</label>
+        <select id="upload-model"></select>
+      </div>
+      <div class="hint">Max file size: 150 MB per upload.</div>
+      <button class="btn btn-primary btn-full" onclick="analyzeUpload()">
+        &#128640; Upload &amp; analyze
+      </button>
+    </div>
+  </div>
+
+  <!-- Results -->
+  <section id="results" class="hidden">
+
+    <!-- Error -->
+    <div id="error-box" class="error-box hidden">
+      <strong>Analysis failed</strong>
+      <span id="error-msg"></span>
+    </div>
+
+    <!-- Prediction badge -->
+    <div id="badge" class="prediction-badge hidden"></div>
+
+    <!-- Signal previews -->
+    <div class="grid-2" id="signal-section">
+      <div class="card chart-card">
+        <div id="ecg-chart" class="plotly-chart"></div>
+      </div>
+      <div class="card chart-card">
+        <div id="abp-chart" class="plotly-chart"></div>
+      </div>
+    </div>
+
+    <!-- Window timeline -->
+    <div class="card chart-card" id="timeline-section">
+      <div id="window-timeline" class="plotly-chart"></div>
+    </div>
+
+    <!-- SHAP feature importance -->
+    <div class="card chart-card" id="shap-section">
+      <div id="shap-chart" class="plotly-chart"></div>
+    </div>
+
+    <!-- Feature comparison -->
+    <div class="card chart-card" id="fc-section">
+      <div id="feature-comparison" class="plotly-chart"></div>
+    </div>
+
+  </section>
+</div>
+</main>
+
+<!-- ── Footer ───────────────────────────────────────────────────── -->
+<footer>
+  <div class="container">
+    <div class="footer-grid">
+      <div>
+        <h3>Dataset</h3>
+        Goldberger AL, et al. PhysioBank, PhysioToolkit, and PhysioNet.
+        <em>Circulation</em> 101(23):e215&ndash;e220, 2000.
+        <br>
+        CVES: Cerebrovascular &amp; Vasomotor Effects of Stroke dataset.
+        <a href="https://physionet.org/content/cves/1.0.0/" target="_blank" rel="noopener">
+          physionet.org/content/cves/1.0.0/
+        </a>
+      </div>
+      <div>
+        <h3>Model</h3>
+        5-fold patient-level stratified CV &bull; 68 subjects (28 control, 40 stroke)
+        <br>Random Forest: pt-AUC 0.69, pt-F1 0.80 &bull;
+        XGBoost: pt-AUC 0.71, pt-F1 0.73
+      </div>
+      <div>
+        <h3>Disclaimer</h3>
+        This is a research prototype. Results are for educational and research
+        purposes only. Do not use for clinical decisions.
+      </div>
+    </div>
+  </div>
+</footer>
+
+<!-- ── JavaScript ─────────────────────────────────────────────────── -->
+<script>
+"use strict";
+
+// ── State ──────────────────────────────────────────────────────────
+let currentData = null;
+
+// ── Init ───────────────────────────────────────────────────────────
+document.addEventListener("DOMContentLoaded", () => {
+  loadSamplePatients();
+  loadModels();
+});
+
+async function loadSamplePatients() {
+  try {
+    const res  = await fetch("/api/sample_patients");
+    const data = await res.json();
+    const sel  = document.getElementById("patient-select");
+    sel.innerHTML = '<option value="">-- Select a patient --</option>';
+
+    const groups = { stroke: [], control: [] };
+    data.patients.forEach(p => groups[p.group].push(p));
+
+    const groupLabels = { stroke: "Stroke Patients", control: "Healthy Controls" };
+    ["stroke", "control"].forEach(grp => {
+      const og = document.createElement("optgroup");
+      og.label = groupLabels[grp];
+      groups[grp].forEach(p => {
+        const opt = document.createElement("option");
+        opt.value = p.patient_id;
+        const age = p.age ? `, age ${Math.round(p.age)}` : "";
+        const sex = p.gender ? `, ${p.gender}` : "";
+        opt.textContent = `${p.patient_id}${age}${sex}`;
+        og.appendChild(opt);
+      });
+      sel.appendChild(og);
+    });
+  } catch (e) {
+    console.error("Failed to load sample patients:", e);
+  }
+}
+
+async function loadModels() {
+  try {
+    const res  = await fetch("/api/models");
+    const data = await res.json();
+    ["sample-model", "upload-model"].forEach(id => {
+      const sel = document.getElementById(id);
+      sel.innerHTML = "";
+      data.models.forEach(m => {
+        if (!m.loaded) return;
+        const opt = document.createElement("option");
+        opt.value = m.key;
+        const auc = m.cv_metrics && m.cv_metrics.auc
+          ? ` (AUC ${m.cv_metrics.auc.toFixed(2)})` : "";
+        opt.textContent = `${m.name}${auc}`;
+        if (m.default) opt.selected = true;
+        sel.appendChild(opt);
+      });
+    });
+  } catch (e) {
+    console.error("Failed to load model list:", e);
+  }
+}
+
+// ── Tab switching ──────────────────────────────────────────────────
+function switchTab(tab) {
+  document.querySelectorAll(".tab-btn").forEach(b =>
+    b.classList.toggle("active", b.dataset.tab === tab));
+  document.querySelectorAll(".tab-panel").forEach(p => p.classList.add("hidden"));
+  document.getElementById(`panel-${tab}`).classList.remove("hidden");
+}
+
+// ── Analysis entry points ──────────────────────────────────────────
+async function analyzeSample() {
+  const pid   = document.getElementById("patient-select").value;
+  const model = document.getElementById("sample-model").value;
+  if (!pid) { alert("Please select a patient first."); return; }
+
+  showLoading("Extracting features and running classifier...");
+  hideResults();
+  try {
+    const res  = await fetch("/api/predict_sample", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ patient_id: pid, model }),
+    });
+    const data = await res.json();
+    handleResponse(data);
+  } catch (e) {
+    showError(e.message);
+  } finally {
+    hideLoading();
+  }
+}
+
+async function analyzeUpload() {
+  const heaFile = document.getElementById("hea-file").files[0];
+  const datFile = document.getElementById("dat-file").files[0];
+  const model   = document.getElementById("upload-model").value;
+
+  if (!heaFile || !datFile) {
+    alert("Please select both the .hea and .dat files."); return;
+  }
+  if (!heaFile.name.endsWith(".hea")) {
+    alert("The first file must have a .hea extension."); return;
+  }
+  if (!datFile.name.endsWith(".dat")) {
+    alert("The second file must have a .dat extension."); return;
+  }
+  const stem1 = heaFile.name.slice(0, -4);
+  const stem2 = datFile.name.slice(0, -4);
+  if (stem1 !== stem2) {
+    alert(`File name mismatch: '${stem1}' vs '${stem2}'.\nBoth files must share the same base name.`);
+    return;
+  }
+
+  showLoading("Uploading files and running classifier...");
+  hideResults();
+  try {
+    const form = new FormData();
+    form.append("hea_file", heaFile);
+    form.append("dat_file", datFile);
+    form.append("model", model);
+    const res  = await fetch("/api/predict", { method: "POST", body: form });
+    const data = await res.json();
+    handleResponse(data);
+  } catch (e) {
+    showError(e.message);
+  } finally {
+    hideLoading();
+  }
+}
+
+// ── Response handler ───────────────────────────────────────────────
+function handleResponse(data) {
+  if (data.error) { showError(data.error); return; }
+  currentData = data;
+
+  document.getElementById("results").classList.remove("hidden");
+  document.getElementById("error-box").classList.add("hidden");
+
+  renderBadge(data);
+  renderSignalPlots(data.signal_preview);
+  renderWindowTimeline(data.window_predictions);
+  renderShapChart(data.top_features);
+  renderFeatureComparison(data.top_features, data.feature_comparison);
+
+  setTimeout(() =>
+    document.getElementById("results").scrollIntoView({ behavior: "smooth" }), 50);
+}
+
+// ── Prediction badge ───────────────────────────────────────────────
+function renderBadge(data) {
+  const isStroke = data.prediction === "stroke";
+  const prob     = (data.probability * 100).toFixed(1);
+  const conf     = (data.confidence  * 100).toFixed(0);
+  const mv       = data.majority_vote;
+
+  let verifyHtml = "";
+  if (data.ground_truth !== undefined) {
+    const ok  = data.correct;
+    const cls = ok ? "chip-correct" : "chip-incorrect";
+    verifyHtml = `<span class="correct-chip ${cls}">
+      ${ok ? "&#10003; Correct" : "&#10007; Incorrect"}
+      &mdash; ground truth: <strong>${data.ground_truth}</strong>
+    </span>`;
+  }
+
+  const badge = document.getElementById("badge");
+  badge.className = `prediction-badge ${isStroke ? "badge-stroke" : "badge-control"}`;
+  badge.classList.remove("hidden");
+  badge.innerHTML = `
+    <div class="badge-top">
+      <div class="badge-icon">${isStroke ? "&#9888;&#65039;" : "&#9989;"}</div>
+      <div>
+        <div class="badge-label">
+          ${isStroke ? "STROKE SIGNATURE DETECTED" : "NO STROKE SIGNATURE"}
+        </div>
+        <div class="badge-prob">${prob}% probability</div>
+      </div>
+    </div>
+    <div class="conf-bar-wrap">
+      <div class="conf-bar-label">
+        <span>Confidence</span><span>${conf}%</span>
+      </div>
+      <div class="conf-bar-track">
+        <div class="conf-bar-fill" style="width:${conf}%"></div>
+      </div>
+    </div>
+    <div class="badge-meta">
+      <span><strong>${data.n_windows}</strong> 5-min windows analysed</span>
+      <span>Majority vote: <strong>${mv}</strong></span>
+      <span>Patient ID: <strong>${data.patient_id}</strong></span>
+    </div>
+    ${verifyHtml}
+  `;
+}
+
+// ── Signal preview charts ──────────────────────────────────────────
+function renderSignalPlots(preview) {
+  const section = document.getElementById("signal-section");
+  if (!preview || (preview.ecg.length === 0 && preview.abp.length === 0)) {
+    section.classList.add("hidden"); return;
+  }
+  section.classList.remove("hidden");
+
+  const fs  = preview.fs || 100;
+  const dur = preview.duration_s || 5;
+  const n   = Math.max(preview.ecg.length, preview.abp.length);
+  const t   = Array.from({ length: n }, (_, i) => +(i / fs).toFixed(3));
+
+  const baseLayout = {
+    margin:       { t: 45, b: 50, l: 58, r: 16 },
+    plot_bgcolor: "#f8fafc",
+    paper_bgcolor:"#ffffff",
+    font:         { family: "system-ui", size: 12, color: "#0f172a" },
+    xaxis:        { title: "Time (s)", gridcolor: "#e2e8f0", zeroline: false },
+    showlegend:   false,
+    hovermode:    "x unified",
+  };
+  const cfg = { responsive: true, displayModeBar: false };
+
+  if (preview.ecg.length > 0) {
+    Plotly.newPlot("ecg-chart", [{
+      type: "scatter", mode: "lines",
+      x: t.slice(0, preview.ecg.length), y: preview.ecg,
+      line: { color: "#2563eb", width: 1.3 },
+      name: "ECG",
+      hovertemplate: "%{y:.4f}<extra>ECG</extra>",
+    }], {
+      ...baseLayout,
+      title: { text: `ECG &mdash; first ${dur}s`, font: { size: 13 } },
+      yaxis: { title: "Amplitude (mV)", gridcolor: "#e2e8f0", zeroline: false },
+    }, cfg);
+  } else {
+    document.getElementById("ecg-chart").innerHTML =
+      '<p style="padding:1rem;color:var(--text-muted);font-size:.85rem">ECG not available</p>';
+  }
+
+  if (preview.abp.length > 0) {
+    Plotly.newPlot("abp-chart", [{
+      type: "scatter", mode: "lines",
+      x: t.slice(0, preview.abp.length), y: preview.abp,
+      line: { color: "#dc2626", width: 1.3 },
+      name: "ABP",
+      hovertemplate: "%{y:.1f} mmHg<extra>ABP</extra>",
+    }], {
+      ...baseLayout,
+      title: { text: `Arterial BP &mdash; first ${dur}s`, font: { size: 13 } },
+      yaxis: { title: "Pressure (mmHg)", gridcolor: "#e2e8f0", zeroline: false },
+    }, cfg);
+  } else {
+    document.getElementById("abp-chart").innerHTML =
+      '<p style="padding:1rem;color:var(--text-muted);font-size:.85rem">ABP not available</p>';
+  }
+}
+
+// ── Window timeline ────────────────────────────────────────────────
+function renderWindowTimeline(windows) {
+  if (!windows || windows.length === 0) {
+    document.getElementById("timeline-section").classList.add("hidden"); return;
+  }
+  document.getElementById("timeline-section").classList.remove("hidden");
+
+  const labels = windows.map(w => `${w.start_min.toFixed(0)}–${w.end_min.toFixed(0)} min`);
+  const probs  = windows.map(w => w.probability);
+  const colors = probs.map(p =>
+    p >= 0.5
+      ? `rgba(220,38,38,${(0.35 + 0.65 * p).toFixed(2)})`
+      : `rgba(22,163,74,${(0.35 + 0.65 * (1 - p)).toFixed(2)})`
+  );
+
+  Plotly.newPlot("window-timeline", [{
+    type: "bar",
+    x: labels,
+    y: probs,
+    marker: { color: colors, line: { color: "rgba(0,0,0,.08)", width: 1 } },
+    text: probs.map(p => `${(p * 100).toFixed(0)}%`),
+    textposition: "outside",
+    textfont: { size: 11 },
+    hovertemplate: "<b>%{x}</b><br>P(stroke) = %{y:.3f}<extra></extra>",
+  }], {
+    title:  { text: "Stroke Probability per 5-min Window", font: { size: 13 } },
+    margin: { t: 50, b: 60, l: 60, r: 20 },
+    xaxis:  { title: "Recording segment", tickfont: { size: 11 } },
+    yaxis:  { title: "P(stroke)", range: [0, 1.18], gridcolor: "#e2e8f0", zeroline: false },
+    shapes: [{ type: "line", x0: -0.5, x1: windows.length - 0.5,
+               y0: 0.5, y1: 0.5, line: { color: "#64748b", dash: "dot", width: 1.5 } }],
+    annotations: [{ x: windows.length * 0.99, y: 0.52, xanchor: "right",
+                    text: "decision threshold", showarrow: false,
+                    font: { color: "#64748b", size: 10 } }],
+    plot_bgcolor:  "#f8fafc",
+    paper_bgcolor: "#ffffff",
+    font:          { family: "system-ui", color: "#0f172a" },
+    bargap:        0.2,
+  }, { responsive: true, displayModeBar: false });
+}
+
+// ── SHAP bar chart ─────────────────────────────────────────────────
+function renderShapChart(features) {
+  if (!features || features.length === 0) {
+    document.getElementById("shap-section").classList.add("hidden"); return;
+  }
+  document.getElementById("shap-section").classList.remove("hidden");
+
+  // Display in descending |SHAP| order, bottom→top on horizontal chart
+  const sorted = [...features].sort((a, b) => Math.abs(a.shap_value) - Math.abs(b.shap_value));
+  const names  = sorted.map(f => f.name);
+  const vals   = sorted.map(f => f.shap_value);
+  const pvals  = sorted.map(f =>
+    f.patient_value != null ? f.patient_value.toFixed(2) : "n/a");
+  const colors = vals.map(v => v > 0 ? "#ef4444" : "#3b82f6");
+
+  const maxAbs = Math.max(...vals.map(Math.abs));
+  const padX   = maxAbs * 0.55;   // extra x-space for the patient value text
+
+  Plotly.newPlot("shap-chart", [{
+    type:        "bar",
+    orientation: "h",
+    x:           vals,
+    y:           names,
+    marker:      { color: colors, opacity: 0.82 },
+    text:        pvals.map(v => `patient: ${v}`),
+    textposition:"outside",
+    textfont:    { size: 11, color: "#475569" },
+    hovertemplate:"<b>%{y}</b><br>SHAP: %{x:+.4f}<extra></extra>",
+    cliponaxis:  false,
+  }], {
+    title:  { text: "Why this prediction? &mdash; Top 5 SHAP contributions", font: { size: 13 } },
+    margin: { t: 55, b: 65, l: 175, r: 145 },
+    xaxis: {
+      title:          "SHAP value",
+      range:          [-(maxAbs + padX), maxAbs + padX],
+      zeroline:       true,
+      zerolinecolor:  "#1e293b",
+      zerolinewidth:  1.8,
+      gridcolor:      "#e2e8f0",
+    },
+    yaxis:   { automargin: true },
+    shapes:  [{ type: "line", x0: 0, x1: 0,
+                y0: -0.5, y1: features.length - 0.5,
+                line: { color: "#1e293b", width: 1.5 } }],
+    annotations: [
+      { x: -(maxAbs * 0.9), y: features.length - 0.3, xanchor: "center",
+        text: "&#8592; toward control", showarrow: false,
+        font: { color: "#3b82f6", size: 11 } },
+      { x:  (maxAbs * 0.9), y: features.length - 0.3, xanchor: "center",
+        text: "toward stroke &#8594;", showarrow: false,
+        font: { color: "#ef4444", size: 11 } },
+    ],
+    plot_bgcolor:  "#f8fafc",
+    paper_bgcolor: "#ffffff",
+    font:          { family: "system-ui", color: "#0f172a" },
+  }, { responsive: true, displayModeBar: false });
+}
+
+// ── Feature comparison dot plot ────────────────────────────────────
+function renderFeatureComparison(topFeatures, featureComparison) {
+  if (!topFeatures || topFeatures.length === 0) {
+    document.getElementById("fc-section").classList.add("hidden"); return;
+  }
+  document.getElementById("fc-section").classList.remove("hidden");
+
+  // Build per-feature z-score positions using full feature_comparison data
+  const features = topFeatures.map(f => {
+    const fc      = (featureComparison || {})[f.feature] || {};
+    const popMean = fc.pop_mean  ?? f.population_mean;
+    const popStd  = fc.pop_std   ?? null;
+    const ctrl    = fc.ctrl_mean ?? f.ctrl_mean;
+    const strk    = fc.stroke_mean ?? f.stroke_mean;
+
+    // Patient z-score is already computed server-side
+    const patZ = f.z_score ?? 0;
+
+    // Compute ctrl/stroke z-scores from the same mean/std
+    const ctrlZ  = (popStd && popStd > 0 && ctrl  != null) ? (ctrl  - popMean) / popStd : null;
+    const strkZ  = (popStd && popStd > 0 && strk  != null) ? (strk  - popMean) / popStd : null;
+
+    return { name: f.name, patZ, ctrlZ, strkZ,
+             patVal: f.patient_value, ctrlVal: ctrl, strkVal: strk };
+  });
+
+  // Reverse so top feature appears at top of chart
+  const rev = [...features].reverse();
+  const yNames = rev.map(f => f.name);
+  const yIdx   = yNames.map((_, i) => i);
+
+  const traces = [];
+
+  // ── Connecting line (ctrl → stroke) ────────────────────────────
+  rev.forEach((f, i) => {
+    if (f.ctrlZ == null || f.strkZ == null) return;
+    traces.push({
+      type: "scatter", mode: "lines",
+      x: [f.ctrlZ, f.strkZ], y: [i, i],
+      line: { color: "#cbd5e1", width: 3 },
+      showlegend: false,
+      hoverinfo: "skip",
+    });
+  });
+
+  // ── Control means ───────────────────────────────────────────────
+  traces.push({
+    type: "scatter", mode: "markers",
+    name: "Control mean",
+    x: rev.map(f => f.ctrlZ),
+    y: yIdx,
+    marker: { size: 14, color: "#3b82f6", symbol: "circle",
+              line: { color: "#1d4ed8", width: 1.5 } },
+    text: rev.map(f => f.ctrlVal != null ? `Control mean: ${f.ctrlVal.toFixed(2)}` : ""),
+    hovertemplate: "<b>%{text}</b><extra>Control avg</extra>",
+  });
+
+  // ── Stroke means ────────────────────────────────────────────────
+  traces.push({
+    type: "scatter", mode: "markers",
+    name: "Stroke mean",
+    x: rev.map(f => f.strkZ),
+    y: yIdx,
+    marker: { size: 14, color: "#ef4444", symbol: "circle",
+              line: { color: "#b91c1c", width: 1.5 } },
+    text: rev.map(f => f.strkVal != null ? `Stroke mean: ${f.strkVal.toFixed(2)}` : ""),
+    hovertemplate: "<b>%{text}</b><extra>Stroke avg</extra>",
+  });
+
+  // ── Patient value ───────────────────────────────────────────────
+  traces.push({
+    type: "scatter", mode: "markers+text",
+    name: "This patient",
+    x: rev.map(f => f.patZ),
+    y: yIdx,
+    marker: { size: 16, color: "#f59e0b", symbol: "diamond",
+              line: { color: "#92400e", width: 1.8 } },
+    text: rev.map(f => f.patVal != null ? f.patVal.toFixed(1) : ""),
+    textposition: "top center",
+    textfont: { size: 10, color: "#92400e" },
+    cliponaxis: false,
+    customdata: rev.map(f => f.patZ),
+    hovertemplate: "<b>Patient: %{text}</b><br>z = %{customdata:.2f}<extra>This patient</extra>",
+  });
+
+  // Compute explicit x-axis range from all z-scores so patient diamonds are always visible
+  const allX = [
+    ...rev.map(f => f.ctrlZ),
+    ...rev.map(f => f.strkZ),
+    ...rev.map(f => f.patZ),
+  ].filter(v => v != null);
+  const maxAbs = allX.length ? Math.max(...allX.map(Math.abs)) : 2;
+  const xPad   = Math.max(0.5, maxAbs * 0.15);
+  const xRange  = [-(maxAbs + xPad), maxAbs + xPad];
+
+  Plotly.newPlot("feature-comparison", traces, {
+    title:  { text: "Patient vs Population (z-score, relative to overall mean)", font: { size: 13 } },
+    margin: { t: 55, b: 65, l: 175, r: 40 },
+    xaxis: {
+      title:         "Standard deviations from population mean",
+      range:         xRange,
+      zeroline:      true, zerolinecolor: "#94a3b8", zerolinewidth: 1.5,
+      gridcolor:     "#e2e8f0",
+    },
+    yaxis: {
+      tickmode:   "array",
+      tickvals:   yIdx,
+      ticktext:   yNames,
+      automargin: true,
+      gridcolor:  "#e2e8f0",
+    },
+    legend: { orientation: "h", x: 0, y: 1.13, bgcolor: "rgba(0,0,0,0)" },
+    plot_bgcolor:  "#f8fafc",
+    paper_bgcolor: "#ffffff",
+    font:          { family: "system-ui", color: "#0f172a" },
+    hovermode:     "closest",
+    shapes: [{ type: "line", x0: 0, x1: 0,
+               y0: -0.5, y1: features.length - 0.5,
+               line: { color: "#94a3b8", dash: "dot", width: 1.2 } }],
+    annotations: [{ x: 0, y: -0.7, text: "population mean",
+                    showarrow: false, font: { color: "#94a3b8", size: 10 } }],
+  }, { responsive: true, displayModeBar: false });
+}
+
+// ── UI helpers ─────────────────────────────────────────────────────
+function showLoading(msg) {
+  document.getElementById("loading-msg").textContent = msg || "Analysing...";
+  document.getElementById("loading").classList.remove("hidden");
+}
+function hideLoading() {
+  document.getElementById("loading").classList.add("hidden");
+}
+function showError(msg) {
+  const box = document.getElementById("error-box");
+  document.getElementById("error-msg").textContent = msg;
+  box.classList.remove("hidden");
+  document.getElementById("results").classList.remove("hidden");
+  box.scrollIntoView({ behavior: "smooth" });
+}
+function hideResults() {
+  document.getElementById("badge").classList.add("hidden");
+  document.getElementById("error-box").classList.add("hidden");
+}
+</script>
+</body>
+</html>
